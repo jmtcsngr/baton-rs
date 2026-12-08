@@ -26,7 +26,9 @@ on:
 # partisan workflow, 4.2.7 (Ubuntu 16.04, OpenSSL 1.0.2) is
 # tractable here because Go's release tarballs are statically
 # linked and don't pull modern OpenSSL the way pyenv's Python
-# build does.
+# build does. The 4.2.7 entry uses the RENCI 4.2.7-engineering
+# images: the stock 4.2.7 server image starts object IDs at 2^32,
+# which stock 4.2.7 can't handle (see unit-tests.yml).
 #
 # Informational long-term (`continue-on-error: true`): extendo
 # is a downstream consumer pinned to a single SHA, so its tests
@@ -42,9 +44,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - irods: "4.2.7"
-            build_image: "ghcr.io/wtsi-npg/ub-16.04-irods-clients-dev-4.2.7:latest"
-            server_image: "ghcr.io/wtsi-npg/ub-16.04-irods-4.2.7:latest"
+          - irods: "4.2.7-engineering"
+            build_image: "ghcr.io/wtsi-npg/ub-16.04-irods-clients-dev-4.2.7-engineering:latest"
+            server_image: "ghcr.io/wtsi-npg/ub-16.04-irods-4.2.7-engineering:latest"
           - irods: "4.3.4"
             build_image: "ghcr.io/wtsi-npg/ub-22.04-irods-clients-dev-4.3.4:latest"
             server_image: "ghcr.io/wtsi-npg/ub-22.04-irods-4.3.4:latest"

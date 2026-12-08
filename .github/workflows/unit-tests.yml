@@ -13,23 +13,41 @@ on: [push, pull_request]
 # replaced bindgen with a hand-written FFI mirror of `shim/ffi_shim.h`
 # in `src/ffi.rs`, dropping the libclang dependency entirely. 4.2.7
 # is back to strict mode alongside the 4.3.x matrix entries.
+#
+# Since wtsi-npg/containers c341dacd2 (2026-10-02) the stock 4.2.7
+# server image starts catalog object IDs at 2^32, which stock iRODS
+# 4.2.7 can't handle (ACL / AVU / metaquery lookups come back empty).
+# Following upstream baton (wtsi-npg/baton#341/#342/#346): stock 4.2.7 is
+# experimental, the RENCI 4.2.7-engineering build is the strict 4.2.7
+# target, and a 4.2.7-engineering client vs 4.3.4 server entry is
+# experimental.
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - irods: "4.2.7"
             build_image: "ghcr.io/wtsi-npg/ub-16.04-irods-clients-dev-4.2.7:latest"
             server_image: "ghcr.io/wtsi-npg/ub-16.04-irods-4.2.7:latest"
+            experimental: true
+          - irods: "4.2.7-engineering"
+            build_image: "ghcr.io/wtsi-npg/ub-16.04-irods-clients-dev-4.2.7-engineering:latest"
+            server_image: "ghcr.io/wtsi-npg/ub-16.04-irods-4.2.7-engineering:latest"
           - irods: "4.3.4"
             build_image: "ghcr.io/wtsi-npg/ub-22.04-irods-clients-dev-4.3.4:latest"
             server_image: "ghcr.io/wtsi-npg/ub-22.04-irods-4.3.4:latest"
           - irods: "4.3.5"
             build_image: "ghcr.io/wtsi-npg/ub-22.04-irods-clients-dev-4.3.5:latest"
             server_image: "ghcr.io/wtsi-npg/ub-22.04-irods-4.3.5:latest"
+          - irods: "4.2.7-engineering client / 4.3.4 server"
+            build_image: "ghcr.io/wtsi-npg/ub-16.04-irods-clients-dev-4.2.7-engineering:latest"
+            server_image: "ghcr.io/wtsi-npg/ub-22.04-irods-4.3.4:latest"
+            experimental: true
     uses: ./.github/workflows/_irods-test.yml
     with:
       irods_version: ${{ matrix.irods }}
       server_image: ${{ matrix.server_image }}
       build_image: ${{ matrix.build_image }}
       build_script: docker/build.sh
+      experimental: ${{ matrix.experimental || false }}
