@@ -1,0 +1,103 @@
+name: "Mutation testing"
+
+# Manual, informational cargo-mutants run against a live iRODS 4.3.5
+# server. Each shard gets its own runner and server, so integration
+# tests never share catalog state. Results are uploaded as artifacts;
+# missed mutants are listed in the job summary.
+on:
+  # TEMPORARY: lets the trial run from this branch (workflow_dispatch
+  # only works once the file is on main). Remove before merging.
+  push:
+    branches: [chore/try-cargo-mutants]
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Test suite per mutant: lib (unit tests, fast) or all (incl. live-iRODS integration tests, slow)"
+        type: choice
+        options: [lib, all]
+        default: lib
+      file:
+        description: "Optional glob to restrict mutated files, e.g. src/operations/metaquery.rs"
+        type: string
+        default: ""
+      shards:
+        description: "Number of parallel shards"
+        type: number
+        default: 4
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.s.outputs.shards }}
+    steps:
+      - id: s
+        run: echo "shards=$(jq -cn --argjson n '${{ inputs.shards || 4 }}' '[range($n)]')" >> "$GITHUB_OUTPUT"
+
+  mutants:
+    needs: plan
+    name: "shard ${{ matrix.shard }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+
+    services:
+      irods-server:
+        image: ghcr.io/wtsi-npg/ub-22.04-irods-4.3.5:latest
+        ports:
+          - "1247:1247"
+          - "20000-20199:20000-20199"
+        volumes:
+          - /dev/shm:/dev/shm
+        options: >-
+          --health-cmd "nc -z -v localhost 1247"
+          --health-start-period 60s
+          --health-interval 10s
+          --health-timeout 20s
+          --health-retries 6
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: "Write mutants args"
+        env:
+          FILE: ${{ inputs.file }}
+        run: |
+          {
+            echo "SHARD=${{ matrix.shard }}"
+            echo "SHARDS=${{ inputs.shards || 4 }}"
+            echo "TESTS=${{ inputs.tests || 'lib' }}"
+            printf 'FILE=%q\n' "$FILE"
+          } > mutants-args.env
+
+      - name: "Run cargo-mutants"
+        uses: wtsi-npg/build-irods-client-action@v1.1.1
+        with:
+          build-image: ghcr.io/wtsi-npg/ub-22.04-irods-clients-dev-4.3.5:latest
+          build-script: docker/mutants.sh
+          docker-network: ${{ job.services.irods-server.network }}
+
+      - name: "Summarise"
+        if: ${{ always() }}
+        run: |
+          out=mutants.out
+          [ -d "$out" ] || { echo "no $out" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          {
+            echo "## Shard ${{ matrix.shard }}"
+            for f in caught missed timeout unviable; do
+              echo "- $f: $(wc -l < "$out/$f.txt" 2>/dev/null || echo 0)"
+            done
+            if [ -s "$out/missed.txt" ]; then
+              echo; echo '### Missed'; echo '```'; cat "$out/missed.txt"; echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: mutants-shard-${{ matrix.shard }}
+          path: mutants.out
+          if-no-files-found: ignore

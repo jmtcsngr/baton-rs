@@ -6,3 +6,6 @@
 # version resolution. Decision recorded during the Session 4.5 audit
 # pass; revisit once we publish a binary release artefact.
 /Cargo.lock
+
+# cargo-mutants output
+/mutants.out*/

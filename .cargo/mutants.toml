@@ -1,0 +1,3 @@
+# cargo-mutants config (trial; see .github/workflows/mutants.yml).
+# ffi.rs is extern declarations only — nothing meaningful to mutate.
+exclude_globs = ["src/ffi.rs"]
